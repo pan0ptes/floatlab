@@ -114,4 +114,76 @@ test('every class works in both operand positions',()=>{
   assert.equal(seen.size,25);
 });
 
-test.todo('exact examples from the course deck (waiting for the slides)');
+// Exact examples from the course deck.
+const hex8=w=>'0x'+w.toString(16).toUpperCase().padStart(8,'0');
+const sem=(w)=>{const f=core.fieldsHex(w);return [f.sign,f.exponent,f.fraction];};
+
+test('TC-01 decimal 345.26',()=>{
+  const w=core.parseDecimal('345.26');
+  assert.equal(hex8(w),'0x43ACA148');
+  assert.deepEqual(sem(w),['0x0','0x87','0x2CA148']);
+  assert.equal(core.exactDecimal(w),'345.260009765625');
+  assert.equal(core.classify(w),'Normalized');
+});
+
+test('TC-02 hex 0x3F9E147B',()=>{
+  assert.equal(core.exactDecimal(0x3f9e147b),'1.23500001430511474609375');
+  assert.equal(core.parseDecimal('1.235'),0x3f9e147b);
+});
+
+test('TC-03 S/E/M hex fields',()=>{
+  const w=core.parseFieldsHex(['0x0','0x82','0x300000']);
+  assert.equal(hex8(w),'0x41300000');
+  assert.equal(core.exactDecimal(w),'11');
+});
+
+test('TC-04 smallest denormal',()=>{
+  assert.equal(core.classify(0x00000001),'Denormalized');
+  assert.equal(floatOf(0x00000001),2**-149);
+  assert.equal(Number(core.exactDecimal(0x00000001)),2**-149);
+});
+
+test('TC-05 negative zero',()=>{
+  const w=core.parseDecimal('-0');
+  assert.equal(w,0x80000000);
+  assert.equal(core.classify(w),'Zero');
+});
+
+test('TC-06 345.26 and 1.235 arithmetic',()=>{
+  const a=core.parseDecimal('345.26'),b=0x3f9e147b;
+  const sum=core.operate(a,b,'+');
+  assert.equal(hex8(sum.bits),'0x43AD3F5C');
+  assert.equal(core.exactDecimal(sum.bits),'346.4949951171875');
+  assert.equal(hex8(core.operate(a,b,'-').bits),'0x43AC0334');
+  assert.equal(hex8(core.operate(a,b,'*').bits),'0x43D532B4');
+});
+
+test('TC-07 16777216 + 1 rounding bits',()=>{
+  const r=core.operate(core.parseDecimal('16777216'),core.parseDecimal('1'),'+');
+  assert.equal(hex8(r.bits),'0x4B800000');
+  assert.equal(r.rounding.guard,1);
+  assert.equal(r.rounding.round,0);
+  assert.equal(r.rounding.sticky,0);
+});
+
+test('TC-08 1E-20 * 1E-20 underflows to denormal',()=>{
+  const x=core.parseDecimal('1E-20');
+  const r=core.operate(x,x,'*');
+  assert.equal(hex8(r.bits),'0x000116C2');
+  assert.equal(core.classify(r.bits),'Denormalized');
+});
+
+test('TC-09 3.4E38 * 10 overflows to infinity',()=>{
+  const r=core.operate(core.parseDecimal('3.4E38'),core.parseDecimal('10'),'*');
+  assert.equal(hex8(r.bits),'0x7F800000');
+  assert.equal(core.classify(r.bits),'Infinity');
+});
+
+test('TC-10 +inf - +inf is NaN',()=>{
+  const inf=core.parseDecimal('Infinity');
+  assert.equal(core.classify(core.operate(inf,inf,'-').bits),'NaN');
+});
+
+test('TC-11 malformed decimal throws',()=>{
+  assert.throws(()=>core.parseDecimal('12.3.4'));
+});
